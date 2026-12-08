@@ -10,7 +10,7 @@ export const EFFECTIVE_DATE = '2026-11-14';
 // Leave empty until the store listing is live; empty badges render as "coming soon".
 export const STORE_URLS = {
 	appStore: 'https://apps.apple.com/app/patilog/id6834049616',
-	googlePlay: '',
+	googlePlay: 'https://play.google.com/store/apps/details?id=com.berkecankoc.patilog',
 };
 
 // App source repository (public, GPL-3.0). When set, the site shows "open source"
