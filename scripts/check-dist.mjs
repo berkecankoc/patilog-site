@@ -54,9 +54,28 @@ function checkInternal(ref, file, rel) {
 	if (!target || !existsSync(target)) errors.push(`${rel}: broken internal link ${ref}`);
 }
 
-for (const file of walk(DIST).filter((f) => /\.(html|css)$/.test(f))) {
+// Something the browser fetches without a click: it must come from this site.
+function checkResource(ref, file, rel) {
+	if (isExternal(ref)) errors.push(`${rel}: external resource ${ref}`);
+	else checkInternal(ref, file, rel);
+}
+
+// Network-capable code in an inline script or a .js file (e.g. a pasted analytics loader).
+const NETWORK_CODE = /https?:|\/\/[a-z0-9]|createElement\(\s*['"]script|fetch\(|sendBeacon|XMLHttpRequest|WebSocket|import\(/i;
+
+// Attributes that make the browser load or send something. xmlns and similar identifiers are
+// not listed: they hold absolute URLs but never cause a request.
+const URL_ATTRS = /\s(?:xlink:)?(href|src|srcset|imagesrcset|poster|data|action|formaction|ping|background)="([^"]*)"/gi;
+
+for (const file of walk(DIST).filter((f) => /\.(html|css|js)$/.test(f))) {
 	const rel = relative(DIST, file);
 	const text = readFileSync(file, 'utf8');
+
+	// The site's only JavaScript is inline; a generated script file must not reach the network.
+	if (file.endsWith('.js')) {
+		if (NETWORK_CODE.test(text)) errors.push(`${rel}: script contains network-capable code`);
+		continue;
+	}
 
 	if (text.includes('{{')) errors.push(`${rel}: unfilled {{placeholder}}`);
 
@@ -64,31 +83,33 @@ for (const file of walk(DIST).filter((f) => /\.(html|css)$/.test(f))) {
 	if (/<script\b[^>]*\bsrc=/i.test(text)) errors.push(`${rel}: script loaded from a src`);
 	// Inline scripts must not reach the network either (e.g. a pasted analytics loader).
 	for (const [, code] of text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
-		if (/https?:|\/\/[a-z0-9]|createElement\(\s*['"]script|fetch\(|sendBeacon|XMLHttpRequest|WebSocket|import\(/i.test(code)) {
-			errors.push(`${rel}: inline script contains network-capable code`);
-		}
+		if (NETWORK_CODE.test(code)) errors.push(`${rel}: inline script contains network-capable code`);
 	}
 
 	// The privacy policy promises no third-party requests: resources (images, styles, fonts,
-	// icons...) must come from this site. Plain <a> navigation links may point elsewhere.
+	// icons...) must come from this site. Plain <a href> navigation links may point elsewhere.
 	for (const [tag, name] of text.matchAll(/<([a-z][a-z0-9-]*)\b[^>]*>/gi)) {
-		for (const [, attr, value] of tag.matchAll(/\s(href|src|srcset)="([^"]*)"/gi)) {
-			const refs = attr.toLowerCase() === 'srcset' ? value.split(',').map((s) => s.trim().split(/\s+/)[0]) : [value];
+		for (const [, attr, value] of tag.matchAll(URL_ATTRS)) {
+			const refs = /srcset$/i.test(attr) ? value.split(',').map((s) => s.trim().split(/\s+/)[0]) : [value];
 			for (const ref of refs) {
 				if (!ref || /^(#|mailto:|data:)/.test(ref)) continue;
-				if (name.toLowerCase() === 'a') {
+				if (name.toLowerCase() === 'a' && attr.toLowerCase() === 'href') {
 					if (/^http:/i.test(ref)) errors.push(`${rel}: insecure link ${ref}`);
 					else if (!isExternal(ref)) checkInternal(ref, file, rel);
-				} else if (isExternal(ref)) errors.push(`${rel}: external resource ${ref}`);
-				else checkInternal(ref, file, rel);
+				} else checkResource(ref, file, rel);
 			}
 		}
+		// The site has no redirects; a meta refresh leaves the page on its own, and its target
+		// can be written in several ways, so any refresh fails.
+		if (name.toLowerCase() === 'meta' && /\shttp-equiv="refresh"/i.test(tag)) errors.push(`${rel}: meta refresh`);
 	}
-	for (const [, raw] of text.matchAll(/url\(([^)]+)\)/g)) {
+	// CSS url(...) and @import with a plain string (e.g. a pasted Google Fonts line).
+	// CSS keywords are case-insensitive, and inline style attributes are not minified.
+	const cssRefs = [...text.matchAll(/url\(([^)]+)\)/gi), ...text.matchAll(/@import\s*(["'][^"']*["'])/gi)];
+	for (const [, raw] of cssRefs) {
 		const ref = raw.trim().replace(/^['"]|['"]$/g, '');
 		if (!ref || ref.startsWith('data:') || ref.startsWith('#')) continue;
-		if (isExternal(ref)) errors.push(`${rel}: external resource ${ref}`);
-		else checkInternal(ref, file, rel);
+		checkResource(ref, file, rel);
 	}
 }
 
