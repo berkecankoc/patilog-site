@@ -22,13 +22,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install, build, check and upload site
-        uses: withastro/action@a8b97df764791eb61fbf3338ef713b0e61ae05c5 # v6.1.4
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # Same Node major as package.json engines and check.yml; the action's default would be 24.
+          # Same Node major as package.json engines and check.yml.
           node-version: 26
-          # A failing check (missing store URL, external resource, broken link) stops the deploy.
-          build-cmd: npm run build && npm test
+          cache: npm
+      # npm ci installs exactly what package-lock.json pins and fails if it disagrees with
+      # package.json, so the published site never resolves new package versions on its own.
+      - name: Install dependencies
+        run: npm ci
+      # A failing check (external resource, broken link, missing page) stops the deploy.
+      - name: Build and check
+        run: npm run build && npm test
+      - name: Upload site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/
+          # Same as the withastro/action this replaced, so a dotfile placed in public/ (e.g. .well-known/) still ships.
+          include-hidden-files: true
 
   deploy:
     needs: build
