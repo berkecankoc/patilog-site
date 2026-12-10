@@ -16,9 +16,9 @@
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.0",
-    "@iconify-json/lucide": "^1.2.161",
-    "@iconify-json/simple-icons": "^1.2.104",
-    "astro": "^7.4.13",
+    "@iconify-json/lucide": "^1.2.164",
+    "@iconify-json/simple-icons": "^1.2.105",
+    "astro": "^7.4.14",
     "astro-icon": "^1.2.0"
   },
   "devDependencies": {
